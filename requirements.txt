@@ -1,9 +1,8 @@
-requests
-PyMuPDF
-python-docx
-openpyxl
-gradio
 fastapi
 uvicorn
 jinja2
 python-multipart
+requests
+PyMuPDF
+python-docx
+openpyxl
