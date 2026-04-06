@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>T.O.M.i.S. Elite University AI</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <div class="page-bg"></div>
+
+  <header class="top">
+    <div class="top-glow"></div>
+    <div class="brand">
+      {% if logo_exists %}
+      <img src="/assets/{{ logo_file }}" alt="Логотип кафедры" class="logo" />
+      {% else %}
+      <div class="logo logo-placeholder">T.O.M.i.S.</div>
+      {% endif %}
+      <div>
+        <h1>T.O.M.i.S. Elite University AI</h1>
+        <p>Интеллектуальная платформа кафедры для документов, аналитики и академического планирования.</p>
+      </div>
+    </div>
+    <span class="badge">Elite Academic Suite</span>
+  </header>
+
+  <main class="container">
+    <section class="hero card">
+      <h2>Центр управления кафедрой</h2>
+      <p>Один интерфейс для работы с учебной базой, генерации документов и быстрых ответов ИИ.</p>
+      <div class="hero-chips">
+        <span>AI Q&A</span>
+        <span>DOCX Automation</span>
+        <span>Excel Export</span>
+        <span>Mobile Ready</span>
+      </div>
+    </section>
+
+    <section class="grid">
+      <section class="card">
+        <h3>1) API доступ</h3>
+        <label for="apiKey">Groq API ключ</label>
+        <input id="apiKey" type="password" placeholder="gsk_..." />
+        <button onclick="saveKey()">Сохранить ключ</button>
+        <p class="status" id="keyStatus"></p>
+      </section>
+
+      <section class="card">
+        <h3>2) Загрузка базы</h3>
+        <label for="baseFile">PDF / DOCX / XLSX</label>
+        <input id="baseFile" type="file" />
+        <button onclick="loadBase()">Загрузить в контекст</button>
+        <p class="status" id="baseStatus"></p>
+      </section>
+
+      <section class="card card-wide">
+        <h3>3) Диалог с ИИ</h3>
+        <label for="question">Ваш вопрос</label>
+        <textarea id="question" placeholder="Введите вопрос по загруженному файлу"></textarea>
+        <div class="row">
+          <button onclick="ask()">Спросить ИИ</button>
+          <button class="secondary" onclick="clearChat()">Очистить диалог</button>
+        </div>
+        <p class="status" id="askStatus"></p>
+        <div id="chat" class="chat"></div>
+      </section>
+
+      <section class="card">
+        <h3>4) Генерация DOCX</h3>
+        <label for="mode">Режим генерации</label>
+        <select id="mode">
+          <option value="plan">Календарный план</option>
+          <option value="exam">Экзаменационные билеты</option>
+        </select>
+        <label for="templateFile">DOCX шаблон</label>
+        <input id="templateFile" type="file" />
+        <button onclick="generate()">Сгенерировать файл</button>
+        <p class="status" id="genStatus"></p>
+      </section>
+
+      <section class="card">
+        <h3>5) Excel-вырезка</h3>
+        <label for="excelFile">Excel файл</label>
+        <input id="excelFile" type="file" />
+        <label for="keyword">Ключ поиска</label>
+        <input id="keyword" type="text" placeholder="ФИО / группа / ключевое слово" />
+        <button onclick="exportExcel()">Сделать вырезку</button>
+        <p class="status" id="expStatus"></p>
+      </section>
+    </section>
+  </main>
+
+  <script>
+    function setStatus(id, text, ok = true) {
+      const el = document.getElementById(id);
+      el.textContent = text;
+      el.style.color = ok ? "#0b7a44" : "#b42318";
+    }
+
+    async function saveKey() {
+      const apiKey = document.getElementById("apiKey").value.trim();
+      const body = new URLSearchParams({ value: apiKey });
+      const res = await fetch("/api/key", { method: "POST", body });
+      const data = await res.json();
+      setStatus("keyStatus", data.message, res.ok);
+    }
+
+    async function loadBase() {
+      const file = document.getElementById("baseFile").files[0];
+      if (!file) return setStatus("baseStatus", "Выберите файл", false);
+      const body = new FormData();
+      body.append("file", file);
+      const res = await fetch("/api/load", { method: "POST", body });
+      const data = await res.json();
+      setStatus("baseStatus", data.message, res.ok && data.ok !== false);
+      if (res.ok) document.getElementById("chat").innerHTML = "";
+    }
+
+    function addMessage(q, a) {
+      const chat = document.getElementById("chat");
+      const qDiv = document.createElement("div");
+      qDiv.className = "msg user";
+      qDiv.textContent = "Вы: " + q;
+      const aDiv = document.createElement("div");
+      aDiv.className = "msg bot";
+      aDiv.textContent = "T.O.M.i.S.: " + a;
+      chat.appendChild(qDiv);
+      chat.appendChild(aDiv);
+      chat.scrollTop = chat.scrollHeight;
+    }
+
+    async function ask() {
+      const question = document.getElementById("question").value.trim();
+      if (!question) return setStatus("askStatus", "Введите вопрос", false);
+      const body = new URLSearchParams({ question });
+      const res = await fetch("/api/ask", { method: "POST", body });
+      const data = await res.json();
+      if (!res.ok || data.ok === false) return setStatus("askStatus", data.message, false);
+      const pair = data.chat[data.chat.length - 1];
+      addMessage(pair[0], pair[1]);
+      setStatus("askStatus", "Ответ получен");
+      document.getElementById("question").value = "";
+    }
+
+    async function clearChat() {
+      const res = await fetch("/api/clear", { method: "POST" });
+      const data = await res.json();
+      document.getElementById("chat").innerHTML = "";
+      setStatus("askStatus", data.message, true);
+    }
+
+    async function generate() {
+      const mode = document.getElementById("mode").value;
+      const file = document.getElementById("templateFile").files[0];
+      if (!file) return setStatus("genStatus", "Выберите DOCX-шаблон", false);
+      const body = new FormData();
+      body.append("mode", mode);
+      body.append("template", file);
+      const res = await fetch("/api/generate", { method: "POST", body });
+      const data = await res.json();
+      setStatus("genStatus", data.message, res.ok && data.ok !== false);
+    }
+
+    async function exportExcel() {
+      const file = document.getElementById("excelFile").files[0];
+      const keyword = document.getElementById("keyword").value.trim();
+      if (!file) return setStatus("expStatus", "Выберите Excel файл", false);
+      if (!keyword) return setStatus("expStatus", "Введите ключевое слово", false);
+      const body = new FormData();
+      body.append("file", file);
+      body.append("keyword", keyword);
+      const res = await fetch("/api/export", { method: "POST", body });
+      const data = await res.json();
+      setStatus("expStatus", data.message, res.ok && data.ok !== false);
+    }
+  </script>
+</body>
+</html>
